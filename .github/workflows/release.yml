@@ -36,10 +36,10 @@ jobs:
         run: |
           set -euo pipefail
           test -z "$(find . -name '*.py' -not -path './common/*' -print -quit)"
-          bash common/calendar-tools/build.sh release
+          bash packaging/installer/build.sh release
           files=(dist/*.deb); test "${#files[@]}" -eq 1
-          bash common/calendar-tools/check-package.sh "${files[0]}" portable
-          helper=common/calendar-tools/check-upgrade.sh
+          bash packaging/installer/check-package.sh "${files[0]}" portable
+          helper=packaging/installer/check-upgrade.sh
           grep -Fxq "((EUID==0)) || { echo 'Needs root for isolated dpkg ownership check' >&2;exit 1; }" "$helper"
           grep -Fq 'dpkg=(dpkg --root "$work/system")' "$helper"
           source=$(sed '/^((EUID==0)) || { echo .*Needs root for isolated dpkg ownership check/d; s/dpkg --root /dpkg --force-not-root --log=\/dev\/null --root /g' "$helper")
