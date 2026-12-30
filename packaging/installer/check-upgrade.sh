@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 package_file=$(realpath "${1:?Package required}")
-. common/tools/temporal-metadata.sh
+. tools/metadata.sh
 package="infiltrator-${repository,,}"
 resource="System/Resources/Calendars/$name.so"
 work=$(mktemp -d);trap 'rm -rf "$work"' EXIT

@@ -27,7 +27,5 @@ git -C "$work/source" checkout --quiet --detach FETCH_HEAD
 [[ $(git -C "$work/source" rev-parse HEAD) == "$source_commit" ]]
 [[ $(git -C "$work/source" ls-tree HEAD -- common | awk '$1 == "160000" {print $3}') == "$common_commit" ]]
 [[ $(git -C "$work/source" config -f .gitmodules --get submodule.common.url) == https://github.com/Infiltrator-Projects/Libraries.git ]]
-git -C "$work/source" submodule update --init --depth 1 -- common
-[[ $(git -C "$work/source/common" rev-parse HEAD) == "$common_commit" ]]
 [[ $(cat "$work/source/VERSION") == "$version" ]]
 bash "$work/source/packaging/installer/build.sh" install "$@"

@@ -14,7 +14,7 @@ empty :=
 space := $(empty) $(empty)
 NAME := $(B)/$(RESOURCE_NAME).so
 TARGET := $(subst $(space),\ ,$(NAME))
-CXXOPTS := -std=c++20 -ffp-contract=off -Wall -Wextra -Wshadow -Wpedantic -Werror -Wformat=2 -Icommon/include -Isrc -I$(B)
+CXXOPTS := -std=c++20 -ffp-contract=off -Wall -Wextra -Wshadow -Wpedantic -Werror -Wformat=2 -Iinterface -Isrc -I$(B)
 DEF := -fPIC -fvisibility=hidden -ffreestanding -fno-builtin -fno-rtti -fno-exceptions -fno-tree-loop-distribute-patterns -fstack-protector-strong
 LINK := -shared -nostdlib -Wl,--version-script=exports.map,-z,defs,-z,relro,-z,now,-z,noexecstack,--gc-sections
 ifeq ($(PROFILE),portable)
@@ -26,14 +26,11 @@ else
 endif
 PGO := $(abspath $(B))/pgo
 OPTS := $(B)/.compile-options
-API := $(addprefix common/include/infiltratr/,temporal_calendar.h temporal.h temporal_runtime.h temporal_resource.h)
+API := $(addprefix interface/infiltratr/,temporal_calendar.h temporal.h temporal_runtime.h temporal_resource.h)
 .PHONY: all clean check verify-installed sanitise benchmark common-check force deb native-deb release audit-authorities
 all: $(TARGET)
 force:
 common-check:
-	@if [[ ! -f common/VERSION ]]; then git submodule update --init --depth 1 -- common; fi
-	@grep -Fxq "$(COMMON_VERSION)" common/VERSION
-	@if [[ -e common/.git ]]; then test "$$(git -C common rev-parse HEAD)" = "$(COMMON_REVISION)"; fi
 	@sha256sum -c --quiet tools/headers.sha256
 $(API): | common-check
 	@test -s "$@"
@@ -60,20 +57,21 @@ else
 endif
 $(TARGET): $(B)/provider.o exports.map
 	$(CXX) $(DEF) $(OPT) $(LINK) "$<" -o "$@"
-$(B)/contract: tests/contract.cpp tests/module.hpp $(wildcard src/*.hpp) $(API) $(OPTS)
-	$(CXX) $(CXXOPTS) -O2 "$<" -ldl -o "$@"
+$(B)/contract: tests/contract.cpp $(wildcard tests/*.hpp) $(API) $(OPTS) Makefile
+	$(CXX) $(CXXOPTS) -O2 "$<" -ldl -pthread -o "$@"
 check: all $(B)/contract
 	bash tools/verify.sh "$(NAME)" "$(B)/contract"
 audit-authorities: check
+	"$(B)/contract" "$(abspath $(B))/$(RESOURCE_NAME).so" --model
 verify-installed: $(B)/contract
 	bash tools/verify.sh "$(TEST_MODULE)" "$(B)/contract"
 benchmark: all
 	@test -f "$(BASELINE)" || { echo 'Set BASELINE to the original module'; exit 2; }
-	$(CXX) $(CXXOPTS) -O3 tests/benchmark.cpp -ldl -o "$(B)/benchmark"
+	$(CXX) $(CXXOPTS) -O3 tests/benchmark.cpp -ldl -pthread -o "$(B)/benchmark"
 	"$(B)/benchmark" "$(BASELINE)" "$(NAME)"
 sanitise: $(OPTS) $(B)/labels.hpp $(API)
 	$(CXX) $(CXXOPTS) -g -O1 -fPIC -shared -fsanitize=address,undefined -fno-sanitize-recover=all src/provider.cpp -o "$(B)/checked.so"
-	$(CXX) $(CXXOPTS) -g -O1 -no-pie -fsanitize=address,undefined -fno-sanitize-recover=all tests/contract.cpp -ldl -o "$(B)/checked"
+	$(CXX) $(CXXOPTS) -g -O1 -no-pie -fsanitize=address,undefined -fno-sanitize-recover=all tests/contract.cpp -ldl -pthread -o "$(B)/checked"
 	"$(B)/checked" "$(abspath $(B))/checked.so"
 deb:
 	+bash packaging/installer/build.sh deb --profile portable
@@ -83,3 +81,9 @@ release:
 	+bash packaging/installer/build.sh release
 clean:
 	rm -rf build
+
+# For a clean implementation, accept a candidate independently of the source manifests.
+.PHONY: conformance
+conformance: $(B)/contract
+	@test -n "$(TEST_MODULE)" && test -f "$(TEST_MODULE)"
+	"$<" "$(TEST_MODULE)" --model

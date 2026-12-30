@@ -3,7 +3,8 @@
 set -euo pipefail
 export LC_ALL=C
 cd "$(dirname "$0")/.."
-inputs=(Makefile SOURCE-MANIFEST.json docs/GUIDE.json docs/GUIDE.pdf)
-for f in tests/*-cases.json;do inputs+=("$f" "$f.args");done
-sha256sum "${inputs[@]}" >docs/RELEASE.sha256
-sha256sum VERSION exports.map src/* i18n/* tests/*.cpp tests/*.hpp tools/* packaging/installer/* >docs/PROVIDER.sha256
+shopt -s nullglob
+sha256sum Makefile SOURCE-MANIFEST.json docs/GUIDE.json docs/GUIDE.pdf > docs/RELEASE.sha256
+sha256sum .github/workflows/*.yml VERSION exports.map src/* interface/infiltratr/*.h \
+    i18n/* tests/* tools/* packaging/installer/* docs/ILLUSTRATION.svg* docs/GUIDE.svg* docs/render-guide.sh* \
+    docs/reference/* > docs/PROVIDER.sha256

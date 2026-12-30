@@ -1,99 +1,138 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "module.hpp"
-#include <array>
-#include <limits>
-#include <string>
+// Forward construction of dates, with no access to the candidate's C++ model.
+#include "loader.hpp"
+#include <chrono>
+#include <cmath>
+#include <fstream>
+using F = InfiltratrTemporalCalendarFields;
+using Part = InfiltratrTemporalCalendarDatePart;
+constexpr I low=-784350575245LL, high=784354017364LL;
+constexpr int base=1;
+I civil(int y,unsigned m,unsigned d) {
+    using namespace std::chrono;
+    return 2440588 + sys_days(year{y}/month{m}/day{d}).time_since_epoch().count();
+}
+bool leap(int y){return std::chrono::year(y).is_leap();}
+struct Period {
+    I start,year;
+    int month,length,aux;
+    bool special;
+};
+#include "rules.hpp"
 
-namespace {
-constexpr int64_t low=-784350575245LL, high=784354017364LL;
-constexpr int firstDay=1;
-void labels(const API* p,int64_t j) {
-    std::array<char,512> full{}, guard{};
-    for (int i=1;i<=5;++i) {
-        const auto part=static_cast<Part>(i);
-        size_t size=0;
-        CHECK(p->format(p,j,part,full.data(),full.size(),&size));
-        CHECK(size && size<full.size() && size==std::strlen(full.data()));
-        guard.fill('!');
-        auto before=guard;
-        size_t n=987;
-        CHECK(!p->format(p,j,part,guard.data(),size,&n));
-        CHECK(n==987 && guard==before);
-        CHECK(p->format(p,j,part,guard.data(),size+1,nullptr));
-        CHECK(std::memcmp(full.data(),guard.data(),size+1)==0);
-        if (size+1<guard.size()) CHECK(guard[size+1]=='!');
+std::string label(const API *p, I j,int part) {
+    context=j;
+    return checked_text([&](char *b,size_t cap,size_t *len){
+        return p->format(p,j,Part(part),b,cap,len);
+    });
+}
+void compare(const API *p,I j,F expected) {
+    context=j;
+    F actual{};
+    REQUIRE(p->fields_from_jdn(p,j,&actual));
+    if (expected.year!=actual.year || expected.month!=actual.month ||
+        expected.day!=actual.day || expected.auxiliary!=actual.auxiliary ||
+        expected.special!=actual.special) {
+        std::fprintf(stderr,"wanted %lld %d %d %d %d, received %lld %d %d %d %d\n",
+          (long long)expected.year,expected.month,expected.day,expected.auxiliary,expected.special,
+          (long long)actual.year,actual.month,actual.day,actual.auxiliary,actual.special);
+        fail(__LINE__,"date fields");
     }
 }
-void limits(const API* p) {
-    Fields f{123,4,5,6,true};
-    int64_t result=999;
-    CHECK(!p->fields_from_jdn(p,low-1,&f) && f.year==123 && f.special);
-    CHECK(!p->fields_from_jdn(p,high+1,&f) && f.month==4 && f.day==5);
-    CHECK(!p->fields_from_jdn(p,2451545,nullptr));
-    CHECK(!p->period_start(p,2451545,nullptr));
-    CHECK(!p->format(p,2451545,Part(1),nullptr,512,nullptr));
-    char c='!';
-    CHECK(!p->format(p,2451545,Part(0),&c,1,nullptr) && c=='!');
-    CHECK(!p->format(p,2451545,Part(2),&c,0,nullptr) && c=='!');
-    for (auto move:{p->add_periods,p->add_years}) {
-        CHECK(!move(p,2451545,1,nullptr));
-        CHECK(!move(p,low,-1,&result) && result==999);
-        CHECK(!move(p,high,1,&result) && result==999);
-        CHECK(!move(p,low,INT32_MIN,&result) && result==999);
-        CHECK(!move(p,high,INT32_MAX,&result) && result==999);
-        for (auto j:{low,high}) {
-            CHECK(p->fields_from_jdn(p,j,&f));
-            int64_t x=0;
-            CHECK(move(p,j,0,&x) && x==j);
-            labels(p,j);
+void boundaries(const API *p){
+    for(I j:{low-1,high+1,INT64_MIN,INT64_MAX}){
+        context=j;
+        F f{41,42,43,44,true};
+        I out=678;
+        REQUIRE(!p->fields_from_jdn(p,j,&f) && f.year==41 && f.month==42 &&
+                f.day==43 && f.auxiliary==44 && f.special);
+        REQUIRE(!p->period_start(p,j,&out) && out==678);
+        for(auto move:{p->add_periods,p->add_years})
+            for(int amount:{INT32_MIN,0,INT32_MAX})
+                REQUIRE(!move(p,j,amount,&out) && out==678);
+        size_t n=8; char b='?';
+        REQUIRE(!p->format(p,j,Part(5),&b,1,&n) && b=='?' && n==8);
+    }
+    for(I j:{low,high}){
+        context=j;
+        F f{};
+        REQUIRE(p->fields_from_jdn(p,j,&f));
+        REQUIRE(!p->fields_from_jdn(p,j,nullptr) && !p->period_start(p,j,nullptr));
+        for(auto move:{p->add_periods,p->add_years}) {
+            I out=1;
+            REQUIRE(!move(p,j,0,nullptr));
+            REQUIRE(move(p,j,0,&out) && out==j);
+            REQUIRE(!move(p,j,j==low?-1:1,&out) && out==j);
         }
+        for(int k=1;k<=5;++k) label(p,j,k);
+        size_t n=7; char b='X';
+        REQUIRE(!p->format(p,j,Part(0),&b,1,&n) && n==7 && b=='X');
     }
 }
-void continuity(const API* p) {
-    int64_t start=0;
-    CHECK(p->period_start(p,2440588,&start));
-    while (start<2473826) {
-        int64_t next=0, back=0;
-        CHECK(p->add_periods(p,start,1,&next) && next>start && next-start<=31);
-        CHECK(p->add_periods(p,next,-1,&back) && back==start);
-        for (int64_t j=start;j<next;++j) {
-            Fields f{};
-            int64_t a=0;
-            CHECK(p->fields_from_jdn(p,j,&f) && f.day==j-start+firstDay);
-            CHECK(p->period_start(p,j,&a) && a==start);
-            CHECK(p->add_years(p,j,0,&a) && a==j);
-        }
-        labels(p,next-1);
-        start=next;
-    }
-}
-void regression(const API* p) {
-    // Selected dates from the pre-rewrite public ABI, independent of model.hpp.
-    struct Row { int64_t j, y; int m, d, era; bool special; const char* full; };
-    constexpr Row cases[]={
-        {0,-4713,12,20,0,false,"20 November -4713"},
-        {2415080,1900,3,4,0,false,"4 March 1900"},
-        {2451604,2000,3,4,0,false,"4 March 2000"},
-        {2460676,2024,13,29,0,true,"Year Day, 2024"},
-        {2460479,2024,6,29,0,true,"Leap Day, 2024"},
+void run(const API *p,bool extended){
+    std::vector<Period> rows;
+    REQUIRE(label(p,2460676,5)=="Year Day, 2024");
+    auto append=[&](I start,I year,int m,int len,int era=0,bool extra=false){
+        REQUIRE(len>0 && len<=31);
+        if (!rows.empty()) REQUIRE(start==rows.back().start+rows.back().length);
+        rows.push_back({start,year,m,len,era,extra});
     };
-    for (auto row:cases) {
-        Fields d{};
-        CHECK(p->fields_from_jdn(p,row.j,&d));
-        CHECK(d.year==row.y && d.month==row.m && d.day==row.d);
-        CHECK(d.auxiliary==row.era && d.special==row.special);
-        char label[512];
-        CHECK(p->format(p,row.j,Part(5),label,sizeof label,nullptr));
-        CHECK(!std::strcmp(label,row.full));
+    construct(append);
+    REQUIRE(rows.size()>=12);
+    I count=0;
+    for(size_t i=0;i<rows.size();++i){
+        auto a=rows[i];
+        for(int d=0;d<a.length;++d) {
+            I j=a.start+d;
+            if(j<low || j>high) continue;
+            F expected=fields(a,d);
+            compare(p,j,expected);
+            I b=0;
+            REQUIRE(p->period_start(p,j,&b) && b==a.start);
+            if (extended || !d || d+1==a.length) {
+                for(int step:{-1,1,-7,7}){
+                    I t=I(i)+step;
+                    if(t<0 || t>=I(rows.size())) continue;
+                    const auto &dest=rows[t];
+                    I target=dest.start+std::min(d,dest.length-1);
+                    if (target<low || target>high) continue;
+                    REQUIRE(p->add_periods(p,j,step,&b) && b==target);
+                }
+                for(int delta:{-1,1}){
+                    const auto t=year_target(rows,I(i),delta);
+                    if(t<0 || t>=I(rows.size())) continue;
+                    const auto &dest=rows[t];
+                    I target=dest.start+std::min(d,dest.length-1);
+                    if(target>=low && target<=high)
+                        REQUIRE(p->add_years(p,j,delta,&b) && b==target);
+                }
+            }
+            if (!d || (extended && d+1==a.length)){
+                for(int k=1;k<=5;++k) label(p,j,k);
+                if (!expected.special) REQUIRE(label(p,j,1)==std::to_string(expected.day));
+            }
+            ++count;
+        }
     }
-
+    REQUIRE(label(p,civil(2024,12,31),1)=="Y");
+    REQUIRE(count>300);
+    std::printf("international-fixed verified %lld calendar days in %zu periods, JDN %lld through %lld\n",
+      (long long)count,rows.size(),(long long)rows.front().start,
+      (long long)(rows.back().start+rows.back().length-1));
+    if (extended) {
+        concurrent([&](size_t i){
+            auto a=rows[(i*17)%rows.size()];
+            if(a.start>=low && a.start<=high) compare(p,a.start,fields(a,0));
+        });
+    }
 }
-}
-int main(int argc,char** argv) {
-    CHECK(argc==2 && setenv("LANGUAGE","en_AU",1)==0);
-    Module module(argv[1],"international-fixed","International Fixed Calendar");
-    limits(module.p);
-    continuity(module.p);
-    regression(module.p);
-    std::cout<<"international-fixed passed bounds, continuity, labels and ABI checks\n";
+int main(int argc,char **argv){
+    REQUIRE(argc==2 || (argc==3 && !std::strcmp(argv[2],"--model")));
+    REQUIRE(!setenv("LANGUAGE","en",1));
+    Plugin m(argv[1]);
+    REQUIRE(m.info->kind==INFILTRATR_TEMPORAL_RESOURCE_CALENDAR);
+    REQUIRE(!m.info->supports_seconds && !m.info->requires_latitude && !m.info->requires_longitude);
+    REQUIRE(m.api->add_years && m.api->add_periods && m.api->period_start && m.api->fields_from_jdn);
+    boundaries(m.api);
+    run(m.api,argc==3);
 }

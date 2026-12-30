@@ -36,8 +36,8 @@ fi
 if [[ $command == install && $build_only == 1 && $output == dist ]]; then
   echo 'Build-only must specify --output DIRECTORY' >&2;exit 2
 fi
-. common/tools/temporal-metadata.sh
-bash common/tools/check-temporal-inputs.sh
+. tools/metadata.sh
+sha256sum -c --quiet docs/RELEASE.sha256
 version=$(<VERSION)
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Invalid version' >&2;exit 1; }
 slug=${repository,,}
@@ -133,7 +133,6 @@ case $command in
     common_revision=$(git ls-tree "$source_revision" -- common | awk '$1 == "160000" {print $3}')
     [[ "$common_revision" =~ ^[0-9a-f]{40}$ ]]
     sha256sum --quiet -c tools/headers.sha256 || exit 1
-    if [[ -e common/.git ]]; then [[ $(git -C common rev-parse HEAD) == "$common_revision" ]]; fi || exit 1
     prefix="${slug}-${version}"
     sed -e "s/@REPOSITORY@/$repository/g" -e "s/@VERSION@/$version/g" \
         -e "s/@SOURCE_COMMIT@/$source_revision/g" -e "s/@COMMON_COMMIT@/$common_revision/g" \

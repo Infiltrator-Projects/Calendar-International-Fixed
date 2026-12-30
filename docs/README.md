@@ -1,16 +1,5 @@
-# International Fixed Calendar — documentation index
+# International Fixed Calendar documentation
 
-This repository contains source for exactly one `calendar` provider, stable ID `international-fixed`. The Common original is retained.
+[Reference edition](reference/README.md) · [Independent reconstruction](reference/REBUILD.md) · [Coverage register](reference/COVERAGE.md) · [Illustrated guide](GUIDE.pdf)
 
-- [Overview](../README.md) — identity, model, current status and source links.
-- [Model](MODEL.md) — maintained interpretation and fidelity boundaries.
-- [Architecture](ARCHITECTURE.md) — local source, helpers and native ABI.
-- [Validation](VALIDATION.md) — completed copy checks and remaining qualification.
-- [Roadmap](ROADMAP.md) — copy baseline and later packaging/release work.
-- [Source copy record](../SOURCE.md) — original revision, local build and copying method.
-- [Source manifest](../SOURCE-MANIFEST.json) — file provenance and hashes.
-- [Recorded results](../VALIDATION-RESULTS.json) — exact checks and tested host.
-
-## Independent forensic audit
-
-See [audit findings](FORENSIC-AUDIT.md) for corrections, numerical-model limits and unresolved authority disagreements. A successful build is not a historical-accuracy certificate.
+Earlier forensic, packaging and performance records describe the revisions on which they were produced. Use the reference edition for the current rules and qualification commands.

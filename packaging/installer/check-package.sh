@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 package_file=$(realpath "${1:?Package required}")
 profile=${2:?Profile required}
-. common/tools/temporal-metadata.sh
+. tools/metadata.sh
 expected="infiltrator-${repository,,}"
 version=$(<VERSION)
 [[ $profile == portable ]] || version+='+native1'

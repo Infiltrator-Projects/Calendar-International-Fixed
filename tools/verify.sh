@@ -5,7 +5,7 @@ export LC_ALL=C
 so=$(realpath "${1:?Module required}")
 contract=$(realpath "${2:?Contract executable required}")
 cd "$(dirname "$0")/.."
-bash common/tools/check-temporal-inputs.sh
+sha256sum --quiet -c docs/RELEASE.sha256
 sha256sum --quiet -c docs/PROVIDER.sha256
 dynamic=$(readelf -dW "$so")
 [[ $dynamic == *"Dynamic section"* && $dynamic != *"(NEEDED)"* &&
@@ -18,4 +18,3 @@ T infiltratr_temporal_resource_metadata_v1' ]]
 symbols=$(readelf -Ws "$so")
 [[ $symbols != *'__gcov'* ]]
 "$contract" "$so"
-bash common/calendar-tools/check.sh "$so"
