@@ -1,3 +1,5 @@
+> Historical notes for the previous implementation at `05beb55bbf8b`. See the [current build and test](../README.md#build-and-test).
+
 # International Fixed Calendar — copy validation
 
 ## Completed checks

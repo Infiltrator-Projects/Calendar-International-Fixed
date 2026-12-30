@@ -45,85 +45,45 @@ package="infiltrator-$slug"
 resource="System/Resources/Calendars/$name.so"
 guide="System/Resources/Documentation/$repository.pdf"
 source_revision=$(bash packaging/installer/source-revision.sh)
-# Only these tools are build-time requirements. The installed .so/PDF need none of them.
-prereqs=(gcc g++ msgfmt make pkg-config dpkg dpkg-deb readelf strip tar sha256sum awk sed)
-if [[ $command == release ]]; then prereqs+=(git); fi
-missing=()
-for bin in "${prereqs[@]}"; do command -v "$bin" >/dev/null || missing+=("$bin"); done
-for pc in "${build_deps[@]}"; do
-  if command -v pkg-config >/dev/null && ! pkg-config --exists "$pc"; then missing+=("$pc"); fi
-done
-if ((${#missing[@]})); then
-  if [[ $command == install && $build_only == 0 ]]; then
-    echo "Installing missing native build prerequisites: ${missing[*]}"
-    apt=(apt-get -o DPkg::Lock::Timeout=300)
-    if ((EUID!=0)); then apt=(sudo "${apt[@]}"); fi
-    "${apt[@]}" update
-    packages=(build-essential binutils pkg-config tar gzip git gettext locales)
-    if requires glib-2.0; then packages+=(libglib2.0-dev); fi
-    if requires icu-i18n; then packages+=(libicu-dev); fi
-    "${apt[@]}" install -y --no-install-recommends "${packages[@]}"
-  else
-    printf 'Missing build prerequisites: %s\n' "${missing[*]}" >&2;exit 1
-  fi
+common_revision=$(awk '$1=="COMMON_REVISION" {print $3}' Makefile)
+if [[ -d .git || -f .git ]]; then
+  [[ $(git rev-parse HEAD) == "$source_revision" && $(git rev-parse HEAD:common) == "$common_revision" ]]
+  git diff --quiet HEAD --ignore-submodules=none
 fi
-for bin in "${prereqs[@]}"; do command -v "$bin" >/dev/null || { echo "Still missing $bin" >&2;exit 1; };done
-for pc in "${build_deps[@]}"; do pkg-config --exists "$pc" || { echo "Still missing $pc" >&2;exit 1; };done
-[[ -f common/VERSION ]] || { echo 'Missing pinned Common sources' >&2;exit 1; }
-mkdir -p build
-build_package() {
-  local tune=$1 targetdir=$2 flags profileflags=() native=0
-  local ver=$version
-  [[ $tune == portable ]] || { ver="${ver}+native1"; native=1; }
+prereqs=(g++ make dpkg dpkg-deb readelf nm strip sha256sum awk base64 sed)
+missing=()
+for bin in "${prereqs[@]}";do command -v "$bin" >/dev/null || missing+=("$bin");done
+if ((${#missing[@]})); then
+  if [[ $command != install || $build_only == 1 ]];then
+    printf 'Missing compiler or package tool  %s\n' "${missing[@]}" >&2;exit 1
+  fi
+  apt=(apt-get -o DPkg::Lock::Timeout=300)
+  if ((EUID!=0));then apt=(sudo "${apt[@]}");fi
+  "${apt[@]}" update
+  "${apt[@]}" install -y --no-install-recommends build-essential binutils
+fi
+if [[ -n ${SOURCE_DATE_EPOCH:-} ]];then export SOURCE_DATE_EPOCH
+elif [[ -f SOURCE-EPOCH ]];then export SOURCE_DATE_EPOCH=$(<SOURCE-EPOCH)
+else SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD);export SOURCE_DATE_EPOCH;fi
+build_package() (
+  set -euo pipefail
+  local tune=$1 targetdir=$2 ver=$version flags pgo=disabled
+  if [[ $tune == portable ]];then
+    [[ $(dpkg --print-architecture) == amd64 ]] || { echo 'Portable build requires amd64' >&2;exit 1; }
+  else ver+=+native1;fi
+  if [[ $tune == aggressive ]];then pgo=trained-two-pass;fi
+  local path="build/$tune"
+  make --no-print-directory -j"$jobs" PROFILE="$tune" BUILD_DIR="$path" all "$path/contract"
+  flags=$(<"$path/.compile-options")
   mkdir -p "$targetdir"
   targetdir=$(realpath "$targetdir")
-  local machine
-  machine=$(uname -m)
-  flags='-g0 -pipe -flto -DNDEBUG -fPIC -std=c11 -O2'
-  if [[ $tune == portable ]]; then
-    [[ $machine == x86_64 ]] || { echo 'Portable package requires amd64' >&2;return 1; }
-    flags+=' -march=x86-64 -mtune=generic'
-  else
-    flags='-g0 -pipe -flto -DNDEBUG -fPIC -std=c11 -O3'
-    if [[ $machine == x86_64 ]]; then flags+=' -march=native -mtune=native'; else flags+=' -mcpu=native'; fi
-  fi
-  local pgo=disabled
-  rm -rf build/package build/pgo
-  mkdir -p build/package
-  if [[ $tune == aggressive ]]; then
-    pgo=trained-two-pass
-    mkdir -p build/pgo
-    CFLAGS="$flags -fprofile-generate=$root/build/pgo -fprofile-update=atomic" \
-      LDFLAGS="-flto -fprofile-generate=$root/build/pgo -Wl,-z,relro,-z,now" \
-      make --no-print-directory -j"$jobs" BUILD_DIR=build/package check
-    build/provider-check "$(realpath "build/package/$name.so")" "$id" "$name" train
-    find build/pgo -name '*.gcda' -print -quit | grep -q . || { echo 'PGO produced no measurements' >&2;return 1; }
-    rm -rf build/package
-    mkdir -p build/package
-    CFLAGS="$flags -fprofile-use=$root/build/pgo -fprofile-correction -fprofile-partial-training" \
-      LDFLAGS="-flto -fprofile-use=$root/build/pgo -Wl,-z,relro,-z,now" \
-      make --no-print-directory -j"$jobs" BUILD_DIR=build/package check
-  else
-    CFLAGS="$flags" LDFLAGS='-flto -Wl,-z,relro,-z,now' \
-      make --no-print-directory -j"$jobs" BUILD_DIR=build/package check
-  fi
-  local library="build/package/$name.so"
-  strip --strip-unneeded "$library"
-  bash common/calendar-tools/check.sh "$library"
-  if readelf -Ws "$library" | grep -q __gcov; then echo 'PGO instrumented binary leaked' >&2;return 1;fi
-  local stage=$(mktemp -d)
-  mkdir -p "$stage/$(dirname "$resource")" "$stage/$(dirname "$guide")" "$stage/DEBIAN"
-  install -m 0644 "$library" "$stage/$resource"
-  bash common/tools/check-temporal-inputs.sh
-  install -m 0644 docs/GUIDE.pdf "$stage/$guide"
-  local libc_min
-  libc_min=$(readelf --version-info "$library" | grep -oE 'GLIBC_[0-9]+(\.[0-9]+)+' | sed 's/^GLIBC_//' | sort -Vu | tail -1)
-  libc_min=${libc_min:-2.34}
-  local deps="libc6 (>= $libc_min)"
-  if requires glib-2.0; then deps+=', libglib2.0-0 (>= 2.74) | libglib2.0-0t64 (>= 2.74)'; fi
-  if requires icu-i18n; then
-    deps+=', libicu72 | libicu73 | libicu74 | libicu75 | libicu76 | libicu77 | libicu78 | libicu79 | libicu80 | libicu81'
-  fi
+  work=$(mktemp -d)
+  trap 'rm -rf -- "$work"' EXIT
+  local stage="$work/stage"
+  mkdir -p "$stage/DEBIAN"
+  install -Dm644 "$path/$name.so" "$stage/$resource"
+  strip --strip-unneeded "$stage/$resource"
+  install -Dm644 docs/GUIDE.pdf "$stage/$guide"
   local checksum arch
   checksum=$(sha256sum "$stage/$resource" | cut -d' ' -f1)
   arch=$(dpkg --print-architecture)
@@ -134,10 +94,10 @@ Architecture: $arch
 Section: libs
 Priority: optional
 Maintainer: Infiltrator Projects <noreply@infiltrator-projects.invalid>
-Depends: $deps
 Replaces: infiltrator-calendar-resources
 Homepage: https://github.com/Infiltrator-Projects/$repository
 X-Infiltrator-Source-Revision: $source_revision
+X-Infiltrator-Common-Revision: $common_revision
 X-Infiltrator-Native-Profile: $tune
 X-Infiltrator-LTO: enabled
 X-Infiltrator-PGO: $pgo
@@ -146,12 +106,12 @@ X-Infiltrator-Resource-SHA256: $checksum
 Description: $name temporal calendar resource
  Native standalone calendar provider with passive illustrated PDF documentation.
 CONTROL
-  local destination="$targetdir/${package}_${ver}_${arch}.deb"
-  dpkg-deb --root-owner-group -Zxz --build "$stage" "$destination"
-  bash packaging/installer/check-package.sh "$destination" "$tune"
-  rm -rf "$stage"
-  echo "$destination"
-}
+  local filename="${package}_${ver}_${arch}.deb"
+  dpkg-deb --root-owner-group -Zxz --build "$stage" "$work/$filename"
+  bash packaging/installer/check-package.sh "$work/$filename" "$tune"
+  mv "$work/$filename" "$targetdir/"
+  echo "$targetdir/$filename"
+)
 case $command in
   deb)
     build_package "$profile" "$output";;
@@ -171,8 +131,9 @@ case $command in
     [[ "$repository" =~ ^Calendar-[A-Za-z0-9-]+$ ]] || exit 1
     [[ $(git rev-parse HEAD) == "$source_revision" ]] || exit 1
     common_revision=$(git ls-tree "$source_revision" -- common | awk '$1 == "160000" {print $3}')
-    [[ "$common_revision" =~ ^[0-9a-f]{40}$ ]] || exit 1
-    [[ $(git -C common rev-parse HEAD) == "$common_revision" ]] || exit 1
+    [[ "$common_revision" =~ ^[0-9a-f]{40}$ ]]
+    sha256sum --quiet -c tools/headers.sha256 || exit 1
+    if [[ -e common/.git ]]; then [[ $(git -C common rev-parse HEAD) == "$common_revision" ]]; fi || exit 1
     prefix="${slug}-${version}"
     sed -e "s/@REPOSITORY@/$repository/g" -e "s/@VERSION@/$version/g" \
         -e "s/@SOURCE_COMMIT@/$source_revision/g" -e "s/@COMMON_COMMIT@/$common_revision/g" \

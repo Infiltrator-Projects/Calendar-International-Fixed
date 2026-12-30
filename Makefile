@@ -1,80 +1,85 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Calendar chronology belongs to this provider. Common owns the stable C ABI and shared runtime.
+SHELL := /bin/bash
 .DEFAULT_GOAL := all
-CC ?= gcc
-CXX ?= g++
-PKG_CONFIG ?= pkg-config
-BUILD_DIR ?= build
+.DELETE_ON_ERROR:
 PROVIDER_REPOSITORY := Calendar-International-Fixed
 RESOURCE_NAME := International Fixed Calendar
-COMMON_DIR := common
+DEPENDENCIES :=
 COMMON_REVISION := 40229eeab44333eb49039826aca43e6e70e5259b
 COMMON_VERSION := 1.19.98
-COMMON_BUILD_DIR := $(abspath $(BUILD_DIR))/common
-COMMON_ARCHIVE := $(COMMON_BUILD_DIR)/libinfiltratr-common.a
-DEPENDENCIES := glib-2.0
-C_SOURCES := $(shell find src -type f -name '*.c' | LC_ALL=C sort)
-CXX_SOURCES := $(shell find src -type f -name '*.cpp' | LC_ALL=C sort)
-C_OBJECTS := $(patsubst src/%.c,$(BUILD_DIR)/obj/%.o,$(C_SOURCES))
-CXX_OBJECTS := $(patsubst src/%.cpp,$(BUILD_DIR)/obj/%.o,$(CXX_SOURCES))
-EMBEDDED_TRANSLATIONS := $(BUILD_DIR)/embedded-translations.c
-EMBED_OBJECT := $(BUILD_DIR)/obj/embedded-translations.o
-EMBED_TOOL := $(BUILD_DIR)/embed-translations
-MO_FILES := $(patsubst i18n/%.po,$(BUILD_DIR)/mo/%.mo,$(wildcard i18n/*.po))
-TARGET := $(BUILD_DIR)/$(RESOURCE_NAME).so
-DEP_CFLAGS := $(shell $(PKG_CONFIG) --cflags $(DEPENDENCIES))
-DEP_LIBS := $(shell $(PKG_CONFIG) --libs $(DEPENDENCIES))
-CPPFLAGS += -I$(COMMON_DIR)/include -Iinclude -Isrc -Isrc/support -Isrc/calendars -Isrc/calendars/engine \
-  -include include/provider-config.h -DGETTEXT_PACKAGE=\"infiltrator-calendar-international-fixed\" \
-  -Dg_dgettext=infiltratr_embedded_dgettext -DU_DISABLE_RENAMING=1 \
-  -DGLIB_VERSION_MIN_REQUIRED=GLIB_VERSION_2_74 -DGLIB_VERSION_MAX_ALLOWED=GLIB_VERSION_2_74
-CFLAGS ?= -O2 -g
-CFLAGS += -std=c11 -fPIC -fvisibility=hidden -ffunction-sections -fdata-sections \
-  -Wall -Wextra -Wpedantic -Werror -Wformat=2 -Wshadow -Wstrict-prototypes \
-  -Wmissing-prototypes -fstack-protector-strong -fno-common \
-  -ffile-prefix-map=$(CURDIR)=. -fdebug-prefix-map=$(CURDIR)=.
-CXXFLAGS += $(filter-out -std=c11 -Wstrict-prototypes -Wmissing-prototypes,$(CFLAGS)) -std=c++17
-LDLIBS += $(DEP_LIBS) -lm -ldl -pthread
-.PHONY: common-check all check audit-authorities clean release deb native-deb
+PROFILE ?= portable
+BUILD_DIR ?= build
+B := $(BUILD_DIR)
+empty :=
+space := $(empty) $(empty)
+NAME := $(B)/$(RESOURCE_NAME).so
+TARGET := $(subst $(space),\ ,$(NAME))
+CXXOPTS := -std=c++20 -ffp-contract=off -Wall -Wextra -Wshadow -Wpedantic -Werror -Wformat=2 -Icommon/include -Isrc -I$(B)
+DEF := -fPIC -fvisibility=hidden -ffreestanding -fno-builtin -fno-rtti -fno-exceptions -fno-tree-loop-distribute-patterns -fstack-protector-strong
+LINK := -shared -nostdlib -Wl,--version-script=exports.map,-z,defs,-z,relro,-z,now,-z,noexecstack,--gc-sections
+ifeq ($(PROFILE),portable)
+  OPT := -O2 -flto $(if $(filter x86_64,$(shell uname -m)),-march=x86-64 -mtune=generic)
+else ifneq ($(filter $(PROFILE),native aggressive),)
+  OPT := -O3 -flto $(if $(filter x86_64,$(shell uname -m)),-march=native -mtune=native,-mcpu=native)
+else
+  $(error Invalid profile $(PROFILE))
+endif
+PGO := $(abspath $(B))/pgo
+OPTS := $(B)/.compile-options
+API := $(addprefix common/include/infiltratr/,temporal_calendar.h temporal.h temporal_runtime.h temporal_resource.h)
+.PHONY: all clean check verify-installed sanitise benchmark common-check force deb native-deb release audit-authorities
+all: $(TARGET)
+force:
 common-check:
-	@test -f "$(COMMON_DIR)/VERSION" || { echo "Missing Common: git submodule update --init" >&2; exit 1; }
-	@grep -qx "$(COMMON_VERSION)" "$(COMMON_DIR)/VERSION" || { echo "Wrong Common version" >&2; exit 1; }
-	@if test -e "$(COMMON_DIR)/.git"; then git -C "$(COMMON_DIR)" rev-parse HEAD | grep -qx "$(COMMON_REVISION)" || { echo "Common pin mismatch" >&2; exit 1; }; fi
-	@test ! -d include/infiltratr || { echo "Copied Common headers forbidden" >&2; exit 1; }
-$(COMMON_ARCHIVE): common-check
-	@mkdir -p "$(COMMON_BUILD_DIR)"
-	$(MAKE) -C "$(COMMON_DIR)" CC="$(CC)" BUILD_DIR="$(COMMON_BUILD_DIR)" CFLAGS="$(CFLAGS) -Wno-missing-profile" all
-$(BUILD_DIR)/obj/%.o: src/%.c
-	@mkdir -p "$(@D)"
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(DEP_CFLAGS) -c "$<" -o "$@"
-$(BUILD_DIR)/obj/%.o: src/%.cpp
-	@mkdir -p "$(@D)"
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(DEP_CFLAGS) -c "$<" -o "$@"
-$(EMBED_TOOL): common/calendar-tools/embed_translations.cpp
-	@mkdir -p "$(@D)"
-	$(CXX) -std=c++17 -O2 -Wall -Wextra -Werror "$<" -o "$@"
-$(BUILD_DIR)/mo/%.mo: i18n/%.po
-	@mkdir -p "$(@D)"
-	msgfmt --check -o "$@" "$<"
-$(EMBEDDED_TRANSLATIONS): $(EMBED_TOOL) $(MO_FILES) i18n/LINGUAS
-	$(EMBED_TOOL) i18n/LINGUAS $(BUILD_DIR)/mo "$@"
-$(EMBED_OBJECT): $(EMBEDDED_TRANSLATIONS)
-	@mkdir -p "$(@D)"
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(DEP_CFLAGS) -c "$<" -o "$@"
-all: $(COMMON_ARCHIVE) $(C_OBJECTS) $(CXX_OBJECTS) $(EMBED_OBJECT)
-	@mkdir -p "$(BUILD_DIR)"
-	$(CXX) -shared $(C_OBJECTS) $(CXX_OBJECTS) $(EMBED_OBJECT) $(COMMON_ARCHIVE) \
-	  -Wl,--version-script=exports.map -Wl,-z,defs -Wl,--gc-sections \
-	  $(LDFLAGS) -o "$(TARGET)" $(LDLIBS)
-check: all
-	bash common/calendar-tools/check.sh "$(TARGET)"
-audit-authorities: all
-	bash common/calendar-tools/check.sh "$(TARGET)" --authorities
-clean:
-	rm -rf "$(BUILD_DIR)"
-release:
-	bash packaging/installer/build.sh release
+	@if [[ ! -f common/VERSION ]]; then git submodule update --init --depth 1 -- common; fi
+	@grep -Fxq "$(COMMON_VERSION)" common/VERSION
+	@if [[ -e common/.git ]]; then test "$$(git -C common rev-parse HEAD)" = "$(COMMON_REVISION)"; fi
+	@sha256sum -c --quiet tools/headers.sha256
+$(API): | common-check
+	@test -s "$@"
+$(OPTS): force | common-check
+	@mkdir -p "$(B)"
+	@printf '%s\n' '$(CXX) $(PROFILE) $(CXXOPTS) $(OPT) $(DEF) $(LINK)' > "$@.next"
+	@if cmp -s "$@.next" "$@"; then rm "$@.next"; else mv "$@.next" "$@"; fi
+$(B)/compile-labels: tools/catalogue.cpp $(OPTS) Makefile
+	$(CXX) $(CXXOPTS) -O2 "$<" -o "$@"
+$(B)/labels.hpp: $(B)/compile-labels i18n/names.txt i18n/LINGUAS $(wildcard i18n/*.po)
+	"$<" > "$@.tmp" && mv "$@.tmp" "$@"
+$(B)/provider.o: src/provider.cpp $(wildcard src/*.hpp) $(B)/labels.hpp $(API) $(OPTS) tests/train.cpp Makefile
+ifeq ($(PROFILE),aggressive)
+	rm -rf -- "$(PGO)"
+	mkdir -p "$(PGO)"
+	$(CXX) $(CXXOPTS) $(OPT) $(DEF) -fprofile-generate="$(PGO)" -c "$<" -o "$@"
+	$(CXX) $(CXXOPTS) -O2 -c tests/train.cpp -o "$(B)/train.o"
+	$(CXX) $(OPT) -fprofile-generate="$(PGO)" "$(B)/train.o" "$@" -o "$(B)/train"
+	"$(B)/train"
+	@test -n "$$(find "$(PGO)" -name '*.gcda' -print -quit)"
+	$(CXX) $(CXXOPTS) $(OPT) $(DEF) -fprofile-use="$(PGO)" -Werror=missing-profile -fprofile-correction -c "$<" -o "$@"
+else
+	$(CXX) $(CXXOPTS) $(OPT) $(DEF) -c "$<" -o "$@"
+endif
+$(TARGET): $(B)/provider.o exports.map
+	$(CXX) $(DEF) $(OPT) $(LINK) "$<" -o "$@"
+$(B)/contract: tests/contract.cpp tests/module.hpp $(wildcard src/*.hpp) $(API) $(OPTS)
+	$(CXX) $(CXXOPTS) -O2 "$<" -ldl -o "$@"
+check: all $(B)/contract
+	bash tools/verify.sh "$(NAME)" "$(B)/contract"
+audit-authorities: check
+verify-installed: $(B)/contract
+	bash tools/verify.sh "$(TEST_MODULE)" "$(B)/contract"
+benchmark: all
+	@test -f "$(BASELINE)" || { echo 'Set BASELINE to the original module'; exit 2; }
+	$(CXX) $(CXXOPTS) -O3 tests/benchmark.cpp -ldl -o "$(B)/benchmark"
+	"$(B)/benchmark" "$(BASELINE)" "$(NAME)"
+sanitise: $(OPTS) $(B)/labels.hpp $(API)
+	$(CXX) $(CXXOPTS) -g -O1 -fPIC -shared -fsanitize=address,undefined -fno-sanitize-recover=all src/provider.cpp -o "$(B)/checked.so"
+	$(CXX) $(CXXOPTS) -g -O1 -no-pie -fsanitize=address,undefined -fno-sanitize-recover=all tests/contract.cpp -ldl -o "$(B)/checked"
+	"$(B)/checked" "$(abspath $(B))/checked.so"
 deb:
-	bash packaging/installer/build.sh deb --profile portable
+	+bash packaging/installer/build.sh deb --profile portable
 native-deb:
-	bash packaging/installer/build.sh deb --profile aggressive
+	+bash packaging/installer/build.sh deb --profile aggressive
+release:
+	+bash packaging/installer/build.sh release
+clean:
+	rm -rf build

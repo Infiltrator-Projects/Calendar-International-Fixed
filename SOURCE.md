@@ -1,40 +1,7 @@
-# International Fixed Calendar — source copy record
+# International Fixed Calendar source history
 
-This repository now contains its own implementation of provider `international-fixed`, its required supporting C code and headers, a one-provider build, and copy-regression fixtures.
+The C++20 implementation replaces the engine at [05beb55bbf8b](https://github.com/Infiltrator-Projects/Calendar-International-Fixed/tree/05beb55bbf8b809c648225c799f33c29c8424bd8). That revision supplies the compatibility target, calendar conventions, published data, label vocabulary and regression vectors. Historical audits and the packaged guide describe that lineage.
 
-## Origin and scope
+Common 1.19.98 provides ABI declarations and the external fixture checker. See [the manifest](SOURCE-MANIFEST.json) for the exact revision and compiled inputs. Packaging and ABI test infrastructure follow the World Calendar C++20 project.
 
-- **Source:** [Libraries/Common 1.19.78](https://github.com/Infiltrator-Projects/Libraries/tree/8d60662114e3052380f6f88ad3cacd9732ae7131).
-- **Source revision:** `8d60662114e3052380f6f88ad3cacd9732ae7131`.
-- **Original entry:** `resources/temporal/src/calendars/native-calendar.c`.
-- **Local entry:** `src/provider.c`.
-- **Output:** `International Fixed Calendar.so`.
-- **Native resource path:** `/System/Resources/Calendars/International Fixed Calendar.so`.
-- **Original Common code:** retained unchanged. The original extraction was a copy, not a removal. Independent packaging now transfers only this installed module through dpkg; Common source remains retained.
-
-Combined source files were selected for this provider and split by keeping its existing operations, data and required helper definitions. Inactive provider branches and unreachable definitions were removed. Shared arithmetic, formatting, localization and runtime-bridge helpers are intentionally copied into every repository that needs them. The local build uses only this repository's source and platform dependencies; it does not fetch or link a Common checkout/archive.
-
-Public Common ABI headers retain compatibility declarations. Those declarations do not install or implement the other providers. The built module exports only its metadata entry and its `calendar` operation-table entry. Existing notices and the original GPL license are retained.
-
-`SOURCE-MANIFEST.json` records original paths, original/copy hashes, selected definitions and the build configuration. Its hashes identify this initial extraction; later local edits legitimately change the copied hashes.
-
-## Build and check
-
-Use a C11 compiler, GNU Make, Python 3 and pkg-config. Development packages required by this copy: glib-2.0.
-
-```sh
-make
-make check
-```
-
-The build directly creates `build/International Fixed Calendar.so`. ICU-backed providers retain the copied runtime ABI bridge and use the host's ICU/CLDR data. Independent release and installation tools are now copied into this repository; see `docs/PACKAGING.md`.
-
-## Recorded checks
-
-- Independent build with strict C11 warnings treated as errors.
-- Metadata, stable ID, canonical name, callback ABI and export checks.
-- **883** observations matched the original Common-built provider, including applicable conversion, formatting, navigation, timing and invalid-input cases.
-- **84** provider-specific regression fixtures are retained under `tests/`.
-- Common's existing calendar and clock module suites passed against the complete set of 54 independently built copies: **6 calendar tests and 16 clock tests**.
-
-See `VALIDATION-RESULTS.json` for the tested host and exact source revision. This verifies the copy against the existing implementation; it is not an additional historical-fidelity audit or a cross-platform release qualification.
+Run `bash tools/refresh.sh` after changing tracked build inputs, then run `make check` and `make sanitise`. Generated objects and build directories are disposable.

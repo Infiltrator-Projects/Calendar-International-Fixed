@@ -1,0 +1,17 @@
+January
+February
+March
+April
+May
+June
+Sol
+July
+August
+September
+October
+November
+December
+Leap Day
+Year Day
+%d %s %lld %s
+%d %s %lld

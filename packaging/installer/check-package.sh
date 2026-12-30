@@ -21,6 +21,7 @@ else
   [[ $(dpkg-deb -f "$package_file" X-Infiltrator-PGO) == disabled ]] || exit 1
 fi
 work=$(mktemp -d);trap 'rm -rf "$work"' EXIT
+dpkg-deb --fsys-tarfile "$package_file" | tar --numeric-owner -tvf - | awk '$2 != "0/0" { bad=1 } END { exit (bad || !NR) }'
 dpkg-deb --extract "$package_file" "$work"
 mapfile -d '' -t files < <(find "$work" -type f -print0)
 ((${#files[@]}==2)) || { echo "Expected exactly two installed files; found ${#files[@]}" >&2;exit 1; }
@@ -32,6 +33,13 @@ pdf="$work/System/Resources/Documentation/$repository.pdf"
 cmp docs/GUIDE.pdf "$pdf"
 [[ $(stat -c '%a' "$lib") == 644 && $(stat -c '%a' "$pdf") == 644 ]] || exit 1
 [[ $(sha256sum "$lib" | cut -d' ' -f1) == "$(dpkg-deb -f "$package_file" X-Infiltrator-Resource-SHA256)" ]] || exit 1
-! readelf --dyn-syms --wide "$lib" | grep -q __gcov || exit 1
-bash common/calendar-tools/check.sh "$lib"
-echo "$expected: verified exactly one native calendar .so, one illustrated PDF, no installed build dependencies"
+[[ -z $(dpkg-deb -f "$package_file" Depends) && -z $(dpkg-deb -f "$package_file" Pre-Depends) ]]
+[[ $(dpkg-deb -f "$package_file" X-Infiltrator-Common-Revision) == "$(awk '$1=="COMMON_REVISION" {print $3}' Makefile)" ]]
+[[ $(dpkg-deb -f "$package_file" Replaces) == infiltrator-calendar-resources ]]
+[[ $(dpkg-deb -f "$package_file" Architecture) == "$(dpkg --print-architecture)" ]]
+[[ -z $(find "$work" ! -type f ! -type d -print -quit) ]]
+dpkg-deb -e "$package_file" "$work/control"
+[[ $(find "$work/control" -mindepth 1 -printf '%P\n') == control ]]
+make -s --no-print-directory PROFILE="$profile" BUILD_DIR="build/$profile" "build/$profile/contract"
+bash tools/verify.sh "$lib" "build/$profile/contract"
+echo "$expected checked the installed C++20 module and its manual"

@@ -1,7 +1,7 @@
 name: Native C++ calendar qualification and release
 on:
   push:
-    branches: [main]
+    branches: [main, 'rewrite/cpp20']
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -18,12 +18,12 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           submodules: recursive
-      - name: Install C and C++ compilation prerequisites
+      - name: Check native C++ build tools
         shell: bash
         run: |
           set -euo pipefail
           missing=()
-          for p in build-essential binutils pkg-config libglib2.0-dev libicu-dev gettext locales git; do
+          for p in build-essential binutils git dpkg; do
             status=$(dpkg-query -W -f='${Status}' "$p" 2>/dev/null || true)
             [[ "$status" == 'install ok installed' ]] || missing+=("$p")
           done
@@ -39,11 +39,8 @@ jobs:
           bash packaging/installer/build.sh release
           files=(dist/*.deb); test "${#files[@]}" -eq 1
           bash packaging/installer/check-package.sh "${files[0]}" portable
-          helper=packaging/installer/check-upgrade.sh
-          grep -Fxq "((EUID==0)) || { echo 'Needs root for isolated dpkg ownership check' >&2;exit 1; }" "$helper"
-          grep -Fq 'dpkg=(dpkg --root "$work/system")' "$helper"
-          source=$(sed '/^((EUID==0)) || { echo .*Needs root for isolated dpkg ownership check/d; s/dpkg --root /dpkg --force-not-root --log=\/dev\/null --root /g' "$helper")
-          bash -c "$source" "$helper" "${files[0]}"
+          bash packaging/installer/check-upgrade.sh "${files[0]}"
+          make sanitise
           installers=(dist/*.run); test "${#installers[@]}" -eq 1
           installer=$(realpath "${installers[0]}")
           "$installer" --help
@@ -54,11 +51,12 @@ jobs:
           native_debs=("$native_work/debs"/*.deb)
           test "${#native_debs[@]}" -eq 1
           test -s "${native_debs[0]}"
+          bash tools/lifecycle.sh "${files[0]}" "${native_debs[0]}"
           dpkg-deb -e "${native_debs[0]}" "$native_work/control"
           for hook in preinst postinst prerm postrm triggers; do test ! -e "$native_work/control/$hook"; done
           deps=$(dpkg-deb -f "${native_debs[0]}" Depends)
           if [[ -n "$deps" ]]; then dpkg-checkbuilddeps -d "$deps" /dev/null; fi
-          dpkg --force-not-root --force-depends --log="$native_work/dpkg.log" --root "$native_work/root" --install "${native_debs[0]}"
+          dpkg --force-not-root --log="$native_work/dpkg.log" --root "$native_work/root" --install "${native_debs[0]}"
           . common/tools/temporal-metadata.sh
           pkg="infiltrator-${repository,,}"
           repo=$repository

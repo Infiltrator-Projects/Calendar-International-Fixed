@@ -1,3 +1,5 @@
+> Historical notes for the previous implementation at `05beb55bbf8b`. See the [current packaging](../README.md#packaging).
+
 # International Fixed Calendar packaging
 
 Version: `VERSION`. Package: `infiltrator-calendar-international-fixed`.
