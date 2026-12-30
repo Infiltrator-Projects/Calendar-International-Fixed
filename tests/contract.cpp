@@ -90,7 +90,7 @@ void run(const API *p,bool extended){
             I b=0;
             REQUIRE(p->period_start(p,j,&b) && b==a.start);
             if (extended || !d || d+1==a.length) {
-                for(int step:{-1,1,-7,7}){
+                for(int step:{-25,-13,-7,-1,0,1,7,13,25}){
                     I t=I(i)+step;
                     if(t<0 || t>=I(rows.size())) continue;
                     const auto &dest=rows[t];
@@ -98,7 +98,7 @@ void run(const API *p,bool extended){
                     if (target<low || target>high) continue;
                     REQUIRE(p->add_periods(p,j,step,&b) && b==target);
                 }
-                for(int delta:{-1,1}){
+                for(int delta:{-1,0,1}){
                     const auto t=year_target(rows,I(i),delta);
                     if(t<0 || t>=I(rows.size())) continue;
                     const auto &dest=rows[t];
@@ -126,6 +126,8 @@ void run(const API *p,bool extended){
         });
     }
 }
+#include "regression.hpp"
+
 int main(int argc,char **argv){
     REQUIRE(argc==2 || (argc==3 && !std::strcmp(argv[2],"--model")));
     REQUIRE(!setenv("LANGUAGE","en",1));
@@ -134,5 +136,6 @@ int main(int argc,char **argv){
     REQUIRE(!m.info->supports_seconds && !m.info->requires_latitude && !m.info->requires_longitude);
     REQUIRE(m.api->add_years && m.api->add_periods && m.api->period_start && m.api->fields_from_jdn);
     boundaries(m.api);
+    regression(m.api);
     run(m.api,argc==3);
 }

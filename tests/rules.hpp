@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Independent forward enumeration. See docs/reference for epochs and sources.
+// Independent forward enumeration. See docs/GUIDE.pdf for epochs and sources.
 
 template<class Append> void construct(Append add) {
     for(int y=1800;y<2200;++y){

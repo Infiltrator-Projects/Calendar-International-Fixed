@@ -1,6 +1,6 @@
 # International Fixed Calendar · model
 
-[Complete reference](reference/README.md) · [Rebuild and test](reference/REBUILD.md) · [Coverage register](reference/COVERAGE.md)
+[Reference manual, reconstruction and verification (PDF)](GUIDE.pdf)
 
 The International Fixed Calendar associated with Moses Cotsworth distributes 52 weeks among thirteen identical months. Sol follows June. Each regular month starts on Sunday and ends on Saturday. Year Day and Leap Day are outside the regular week.
 
