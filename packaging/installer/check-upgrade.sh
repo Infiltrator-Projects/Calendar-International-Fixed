@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 package_file=$(realpath "${1:?Package required}")
 . tools/metadata.sh
-package="infiltrator-${repository,,}"
+package="${repository,,}"
 resource="System/Resources/Calendars/$name.so"
 work=$(mktemp -d);trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/legacy/DEBIAN" "$work/legacy/$(dirname "$resource")"

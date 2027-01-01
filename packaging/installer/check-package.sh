@@ -5,7 +5,7 @@ cd "$(dirname "$0")/../.."
 package_file=$(realpath "${1:?Package required}")
 profile=${2:?Profile required}
 . tools/metadata.sh
-expected="infiltrator-${repository,,}"
+expected="${repository,,}"
 version=$(<VERSION)
 [[ $profile == portable ]] || version+='+native1'
 [[ $(dpkg-deb -f "$package_file" Package) == "$expected" ]] || exit 1
@@ -33,7 +33,7 @@ pdf="$work/System/Resources/Documentation/$repository.pdf"
 cmp docs/GUIDE.pdf "$pdf"
 [[ $(stat -c '%a' "$lib") == 644 && $(stat -c '%a' "$pdf") == 644 ]] || exit 1
 [[ $(sha256sum "$lib" | cut -d' ' -f1) == "$(dpkg-deb -f "$package_file" X-Infiltrator-Resource-SHA256)" ]] || exit 1
-[[ -z $(dpkg-deb -f "$package_file" Depends) && -z $(dpkg-deb -f "$package_file" Pre-Depends) ]]
+[[ -z $(dpkg-deb -f "$package_file" Depends Pre-Depends Recommends Suggests Enhances Provides Conflicts Breaks) ]]
 [[ $(dpkg-deb -f "$package_file" X-Infiltrator-Common-Revision) == "$(awk '$1=="COMMON_REVISION" {print $3}' Makefile)" ]]
 [[ $(dpkg-deb -f "$package_file" Replaces) == infiltrator-calendar-resources ]]
 [[ $(dpkg-deb -f "$package_file" Architecture) == "$(dpkg --print-architecture)" ]]

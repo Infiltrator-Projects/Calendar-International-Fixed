@@ -62,7 +62,7 @@ jobs:
           if [[ -n "$deps" ]]; then dpkg-checkbuilddeps -d "$deps" /dev/null; fi
           dpkg --force-not-root --log="$native_work/dpkg.log" --root "$native_work/root" --install "${native_debs[0]}"
           . tools/metadata.sh
-          pkg="infiltrator-${repository,,}"
+          pkg="${repository,,}"
           repo=$repository
           test "$(dpkg-query --admindir "$native_work/root/var/lib/dpkg" -W -f='${Status}' "$pkg")" = 'install ok installed'
           test "$(dpkg-query --admindir "$native_work/root/var/lib/dpkg" -W -f='${Version}' "$pkg")" = "$(cat VERSION)+native1"

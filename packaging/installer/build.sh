@@ -41,7 +41,7 @@ sha256sum -c --quiet docs/RELEASE.sha256
 version=$(<VERSION)
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Invalid version' >&2;exit 1; }
 slug=${repository,,}
-package="infiltrator-$slug"
+package="$slug"
 resource="System/Resources/Calendars/$name.so"
 guide="System/Resources/Documentation/$repository.pdf"
 source_revision=$(bash packaging/installer/source-revision.sh)
@@ -54,13 +54,8 @@ prereqs=(g++ make dpkg dpkg-deb readelf nm strip sha256sum awk base64 sed)
 missing=()
 for bin in "${prereqs[@]}";do command -v "$bin" >/dev/null || missing+=("$bin");done
 if ((${#missing[@]})); then
-  if [[ $command != install || $build_only == 1 ]];then
-    printf 'Missing compiler or package tool  %s\n' "${missing[@]}" >&2;exit 1
-  fi
-  apt=(apt-get -o DPkg::Lock::Timeout=300)
-  if ((EUID!=0));then apt=(sudo "${apt[@]}");fi
-  "${apt[@]}" update
-  "${apt[@]}" install -y --no-install-recommends build-essential binutils
+  printf 'Missing build tool  %s\n' "${missing[@]}" >&2
+  exit 1
 fi
 if [[ -n ${SOURCE_DATE_EPOCH:-} ]];then export SOURCE_DATE_EPOCH
 elif [[ -f SOURCE-EPOCH ]];then export SOURCE_DATE_EPOCH=$(<SOURCE-EPOCH)
