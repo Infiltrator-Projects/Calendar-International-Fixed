@@ -63,13 +63,12 @@ jobs:
           dpkg --force-not-root --log="$native_work/dpkg.log" --root "$native_work/root" --install "${native_debs[0]}"
           . tools/metadata.sh
           pkg="${repository,,}"
-          repo=$repository
           test "$(dpkg-query --admindir "$native_work/root/var/lib/dpkg" -W -f='${Status}' "$pkg")" = 'install ok installed'
           test "$(dpkg-query --admindir "$native_work/root/var/lib/dpkg" -W -f='${Version}' "$pkg")" = "$(cat VERSION)+native1"
-          test -f "$native_work/root/System/Resources/Calendars/$name.so"
-          test -f "$native_work/root/System/Resources/Documentation/$repo.pdf"
+          test -f "$native_work/root/System/Libraries/Calendars/$installed_name.so"
+          test -f "$native_work/root/System/Resources/Manuals/Calendars/$installed_name.pdf"
           test "$(dpkg-query --admindir "$native_work/root/var/lib/dpkg" -W -f='${X-Infiltrator-PGO}' "$pkg")" = 'trained-two-pass'
-          test "$(dpkg-query --admindir "$native_work/root/var/lib/dpkg" -W -f='${X-Infiltrator-Resource-SHA256}' "$pkg")" = "$(sha256sum "$native_work/root/System/Resources/Calendars/$name.so" | cut -d' ' -f1)"
+          test "$(dpkg-query --admindir "$native_work/root/var/lib/dpkg" -W -f='${X-Infiltrator-Resource-SHA256}' "$pkg")" = "$(sha256sum "$native_work/root/System/Libraries/Calendars/$installed_name.so" | cut -d' ' -f1)"
           test "$(find dist -maxdepth 1 -type f | wc -l)" -eq 2
           bash tools/contract.sh > dist/contract.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

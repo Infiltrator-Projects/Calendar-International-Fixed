@@ -10,7 +10,7 @@ prepare_test_root() {
     mkdir -p "$base/var/lib/dpkg"
     if (( EUID == 0 )); then return; fi
     local user="#$(id -u)" group="#$(id -g)"
-    for entry in System/ System/Resources/ System/Resources/Calendars/ System/Resources/Documentation/ "$@"; do
+    for entry in System/ System/Libraries/ System/Libraries/Calendars/ System/Resources/ System/Resources/Manuals/ System/Resources/Manuals/Calendars/ "$@"; do
         mode=0644
         if [[ $entry == */ ]];then mode=0755;fi
         path="/${entry%/}"

@@ -42,8 +42,8 @@ version=$(<VERSION)
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Invalid version' >&2;exit 1; }
 slug=${repository,,}
 package="$slug"
-resource="System/Resources/Calendars/$name.so"
-guide="System/Resources/Documentation/$repository.pdf"
+resource="System/Libraries/Calendars/$installed_name.so"
+guide="System/Resources/Manuals/Calendars/$installed_name.pdf"
 source_revision=$(bash packaging/installer/source-revision.sh)
 common_revision=$(awk '$1=="COMMON_REVISION" {print $3}' Makefile)
 if [[ -d .git || -f .git ]]; then

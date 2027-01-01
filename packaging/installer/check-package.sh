@@ -25,10 +25,10 @@ dpkg-deb --fsys-tarfile "$package_file" | tar --numeric-owner -tvf - | awk '$2 !
 dpkg-deb --extract "$package_file" "$work"
 mapfile -d '' -t files < <(find "$work" -type f -print0)
 ((${#files[@]}==2)) || { echo "Expected exactly two installed files; found ${#files[@]}" >&2;exit 1; }
-lib="$work/System/Resources/Calendars/$name.so"
-pdf="$work/System/Resources/Documentation/$repository.pdf"
+lib="$work/System/Libraries/Calendars/$installed_name.so"
+pdf="$work/System/Resources/Manuals/Calendars/$installed_name.pdf"
 [[ -f "$lib" && -f "$pdf" && ! -L "$lib" && ! -L "$pdf" ]] || exit 1
-[[ -z $(find "$work/System/Resources/Documentation" -mindepth 1 -type d -print -quit) ]] || { echo "Documentation must contain files directly, without component folders" >&2; exit 1; }
+[[ -z $(find "$work/System/Resources/Manuals/Calendars" -mindepth 1 -type d -print -quit) ]] || { echo "Unexpected subdirectory in the manual family" >&2; exit 1; }
 [[ $(head -c 5 "$pdf") == '%PDF-' ]] || exit 1
 cmp docs/GUIDE.pdf "$pdf"
 [[ $(stat -c '%a' "$lib") == 644 && $(stat -c '%a' "$pdf") == 644 ]] || exit 1
